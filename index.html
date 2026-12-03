@@ -215,11 +215,29 @@ function status(b,t){
 }
 function data(){return BARNS.map(function(b){var s=series(b),t=s[s.length-1][1];return{b:b,s:s,t:t,st:status(b,t)}})}
 
+function alertItems(D){
+  var now=clock(hr()),items=[];
+  D.forEach(function(x){
+    if(x.st.k==="warn"||x.st.k==="bad")items.push({id:x.b.id+"-temp",k:x.st.k,l:x.st.l,t:x.b.name+" "+f(x.t)+" °C",d:x.st.m,w:"Pukul "+now});
+    if(x.b.offline)items.push({id:x.b.id+"-offline",k:"off",l:"Offline",t:x.b.name+" tidak terhubung",d:"Data terakhir pukul "+clock(endH(x.b)),w:""});
+    else if(x.b.bat<20)items.push({id:x.b.id+"-battery",k:"warn",l:"Baterai",t:x.b.name+" baterai "+x.b.bat+"%",d:"Segera ganti atau isi daya sensor",w:""});
+  });
+  return items;
+}
+
+function renderAlertCount(D){
+  var items=alertItems(D);
+  var activeIds=items.map(function(item){return item.id});
+  Object.keys(acknowledged).forEach(function(id){
+    if(activeIds.indexOf(id)===-1)delete acknowledged[id];
+  });
+  var count=items.filter(function(item){return !acknowledged[item.id]}).length;
+  document.getElementById("alertCount").textContent=count+" peringatan";
+}
+
 function renderHome(D){
   var n=D.filter(function(x){return x.st.k==="warn"||x.st.k==="bad"}).length;
   var bad=D.some(function(x){return x.st.k==="bad"});
-  var alertCount=D.filter(function(x){return x.st.k==="warn"||x.st.k==="bad"||x.b.offline||x.b.bat<20}).length;
-  document.getElementById("alertCount").textContent=alertCount?alertCount+" peringatan":"Data aman";
   var visible=D.filter(function(x){
     if(filter==="attention")return x.st.k==="warn"||x.st.k==="bad";
     if(filter==="offline")return x.b.offline;
@@ -266,14 +284,9 @@ function renderChart(D){
 }
 
 function renderAlerts(D){
-  var now=clock(hr()),a=[];
-  D.forEach(function(x){
-    if(x.st.k==="warn"||x.st.k==="bad")a.push({id:x.b.id+"-temp",k:x.st.k,l:x.st.l,t:x.b.name+" "+f(x.t)+" °C",d:x.st.m,w:"Pukul "+now});
-    if(x.b.offline)a.push({id:x.b.id+"-offline",k:"off",l:"Offline",t:x.b.name+" tidak terhubung",d:"Data terakhir pukul "+clock(endH(x.b)),w:""});
-    else if(x.b.bat<20)a.push({id:x.b.id+"-battery",k:"warn",l:"Baterai",t:x.b.name+" baterai "+x.b.bat+"%",d:"Segera ganti atau isi daya sensor",w:""});
-  });
+  var now=clock(hr()),a=alertItems(D);
   document.getElementById("alerts").innerHTML=a.length?a.map(function(i){
-    return '<div class="row'+(acknowledged[i.id]?' acknowledged':'')+'"><div><p><b>'+i.t+'</b></p><p class="d">'+i.d+(i.w?", "+i.w:"")+'</p></div><div style="text-align:right"><span class="pill '+i.k+'">'+i.l+'</span><br><button class="ack-btn" data-alert="'+i.id+'" type="button">'+(acknowledged[i.id]?"Sudah cek":"Abaikan")+'</button></div></div>';
+    return '<div class="row'+(acknowledged[i.id]?' acknowledged':'')+'"><div><p><b>'+i.t+'</b></p><p class="d">'+i.d+(i.w?", "+i.w:"")+'</p></div><div style="text-align:right"><span class="pill '+i.k+'">'+i.l+'</span><br><button class="ack-btn" data-alert="'+i.id+'" type="button">'+(acknowledged[i.id]?"Sudah dicek":"Tandai dicek")+'</button></div></div>';
   }).join(""):'<div class="empty">Tidak ada peringatan. Semua berjalan normal.</div>';
   document.getElementById("sensors").innerHTML=D.map(function(x){
     var b=x.b;
@@ -351,6 +364,7 @@ var view="home";
 function draw(){
   var D=data();
   document.getElementById("lastUpdate").textContent="Diperbarui "+clock(hr());
+  renderAlertCount(D);
   renderTemperatureNotice(D);
   if(view==="home")renderHome(D);
   if(view==="chart")renderChart(D);
